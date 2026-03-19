@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ATC疲劳检测实验平台</title>
+    <link rel="stylesheet" href="../styles/global.css">
+    <link rel="stylesheet" href="../styles/atc-game.css">
+    <link rel="stylesheet" href="../styles/ui-components.css">
+</head>
+<body>
+    <div id="app">
+        <!-- 游戏容器 -->
+        <div id="gameContainer" class="game-container">
+            <!-- 顶部信息栏 -->
+            <div class="game-header">
+                <div class="game-info">
+                    <div class="info-item">
+                        <span class="label">得分</span>
+                        <span id="scoreDisplay" class="value">0</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">在空飞机</span>
+                        <span id="planeCountDisplay" class="value">0</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="label">时间</span>
+                        <span id="timeDisplay" class="value">00:00</span>
+                    </div>
+                </div>
+                <div class="game-warnings" id="warningsContainer"></div>
+            </div>
+
+            <!-- 主游戏区域 -->
+            <div class="game-main">
+                <!-- 雷达Canvas -->
+                <canvas id="radarCanvas" class="radar-canvas" width="800" height="600"></canvas>
+
+                <!-- 控制面板 -->
+                <div id="controlPanel" class="control-panel hidden">
+                    <div class="panel-header">
+                        <h3 id="planeLabel">未选中</h3>
+                        <button id="closePanel" class="close-btn">×</button>
+                    </div>
+
+                    <div class="panel-body">
+                        <!-- 基础信息 -->
+                        <div class="info-section">
+                            <div class="info-row">
+                                <span class="label">高度</span>
+                                <span id="altitudeValue" class="value">-</span> ft
+                            </div>
+                            <div class="info-row">
+                                <span class="label">速度</span>
+                                <span id="speedValue" class="value">-</span> kt
+                            </div>
+                            <div class="info-row">
+                                <span class="label">航向</span>
+                                <span id="headingValue" class="value">-</span>°
+                            </div>
+                        </div>
+
+                        <!-- 高度控制 -->
+                        <div class="control-section">
+                            <label>高度调整</label>
+                            <div class="button-group">
+                                <button id="increaseAltitude" class="btn btn-primary">↑ 上升</button>
+                                <button id="decreaseAltitude" class="btn btn-primary">↓ 下降</button>
+                            </div>
+                        </div>
+
+                        <!-- 速度控制 -->
+                        <div class="control-section">
+                            <label>速度调整</label>
+                            <div class="button-group">
+                                <button id="increaseSpeed" class="btn btn-primary">+ 加速</button>
+                                <button id="decreaseSpeed" class="btn btn-primary">- 减速</button>
+                            </div>
+                        </div>
+
+                        <!-- HOLD 指令 -->
+                        <div class="control-section">
+                            <button id="holdButton" class="btn btn-secondary btn-full">HOLD（盘旋等待）</button>
+                        </div>
+
+                        <!-- SID 指令 -->
+                        <div class="control-section">
+                            <button id="sidButton" class="btn btn-success btn-full">SID（自动程序）</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 事件日志 -->
+            <div class="game-footer">
+                <div class="event-log">
+                    <span class="log-title">事件日志</span>
+                    <div id="eventLog" class="log-content"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 突发事件弹窗 -->
+        <div id="eventModal" class="modal hidden">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 id="eventTitle">突发事件报警</h2>
+                    <div id="eventTimer" class="timer">60s</div>
+                </div>
+
+                <div class="modal-body">
+                    <p id="eventDescription" class="event-description">...</p>
+
+                    <div class="event-options">
+                        <button class="event-option" data-option="0">
+                            <span class="option-letter">A</span>
+                            <span id="option0" class="option-text">发动机失效</span>
+                        </button>
+                        <button class="event-option" data-option="1">
+                            <span class="option-letter">B</span>
+                            <span id="option1" class="option-text">火警</span>
+                        </button>
+                        <button class="event-option" data-option="2">
+                            <span class="option-letter">C</span>
+                            <span id="option2" class="option-text">起落架故障</span>
+                        </button>
+                        <button class="event-option" data-option="3">
+                            <span class="option-letter">D</span>
+                            <span id="option3" class="option-text">飞控异常</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 脚本加载 -->
+    <script src="../src/js/game/Plane.js"></script>
+    <script src="../src/js/game/Renderer.js"></script>
+    <script src="../src/js/game/CollisionDetector.js"></script>
+    <script src="../src/js/game/ScoringEngine.js"></script>
+    <script src="../src/js/game/DifficultyManager.js"></script>
+    <script src="../src/js/game/GameState.js"></script>
+    <script src="../src/js/game/EventManager.js"></script>
+    <script src="../src/js/game/AtcGame.js"></script>
+    <script src="../src/js/ui/UIController.js"></script>
+    <script src="../src/js/app.js"></script>
+</body>
+</html>

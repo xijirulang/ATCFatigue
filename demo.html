@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<!-- 这是一个demo -->
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ATC Radar Command - 空管小游戏</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #374151;
+            /* 中性灰色底色 */
+            color: #f3f4f6;
+            font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        canvas {
+            cursor: crosshair;
+            background-color: #111827;
+            /* 雷达屏幕深灰色 */
+            border: 1px solid #525d6d;
+        }
+
+        /* 雷达背景网格 */
+        .radar-grid {
+            pointer-events: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image:
+                radial-gradient(circle, #374151 1px, transparent 1px),
+                linear-gradient(to right, #1f2937 1px, transparent 1px),
+                linear-gradient(to bottom, #1f2937 1px, transparent 1px);
+            background-size: 100px 100px, 50px 50px, 50px 50px;
+            opacity: 0.4;
+        }
+
+        /* 控制面板半透明磨砂效果 */
+        .ui-panel {
+            background: rgba(31, 41, 55, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid #4b5563;
+        }
+
+        input[type="range"] {
+            accent-color: #22d3ee;
+            /* 青色滑块 */
+        }
+    </style>
+</head>
+
+<body class="flex flex-col h-screen items-center justify-center p-4">
+
+    <!-- 页眉与计分展示 -->
+    <div class="w-full max-w-5xl flex justify-between items-end mb-4 px-2">
+        <div>
+            <h1 class="text-2xl font-bold text-cyan-400 tracking-tighter">ATC RADAR COMMAND</h1>
+            <p class="text-xs text-gray-400 font-medium">系统状态: 运行中 (OPERATIONAL)</p>
+        </div>
+        <div class="text-right">
+            <div class="text-sm uppercase text-gray-400 font-bold">总分</div>
+            <div id="score" class="text-4xl font-mono text-white">0000</div>
+        </div>
+    </div>
+
+    <!-- 游戏主容器 -->
+    <div class="relative group">
+        <div class="radar-grid"></div>
+        <canvas id="gameCanvas" width="800" height="600" class="rounded shadow-2xl"></canvas>
+
+        <!-- 飞机控制面板 (默认隐藏) -->
+        <div id="controls"
+            class="hidden absolute bottom-4 left-4 right-4 ui-panel p-4 rounded shadow-xl flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-6">
+                <!-- 呼号显示 -->
+                <div class="bg-gray-800 px-3 py-2 rounded border border-gray-600">
+                    <span id="selected-callsign" class="font-mono text-cyan-400 font-bold text-lg">---</span>
+                </div>
+                <!-- 航向控制 -->
+                <div class="flex flex-col">
+                    <span class="text-[10px] uppercase text-gray-400 font-bold mb-1">航向控制</span>
+                    <input type="range" id="heading-range" min="0" max="359" value="0" class="w-40">
+                    <span id="heading-val" class="text-xs font-mono text-white mt-1 text-center">000°</span>
+                </div>
+                <!-- 高度控制 -->
+                <div class="flex flex-col">
+                    <span class="text-[10px] uppercase text-gray-400 font-bold mb-1">高度 (英尺)</span>
+                    <div class="flex items-center gap-2">
+                        <button onclick="changeAlt(-1000)"
+                            class="w-10 h-8 bg-gray-700 hover:bg-gray-600 rounded text-xs border border-gray-600">-1k</button>
+                        <span id="alt-val" class="w-14 text-center text-sm font-mono text-white">3000</span>
+                        <button onclick="changeAlt(1000)"
+                            class="w-10 h-8 bg-gray-700 hover:bg-gray-600 rounded text-xs border border-gray-600">+1k</button>
+                    </div>
+                </div>
+            </div>
+            <!-- 功能按钮 -->
+            <div class="flex gap-3">
+                <button onclick="setDirect()"
+                    class="bg-cyan-700 hover:bg-cyan-600 text-white px-5 py-2 rounded text-sm font-bold transition border border-cyan-500/50">ILS
+                    进近引导</button>
+                <button onclick="deselect()"
+                    class="bg-gray-700 hover:bg-gray-600 text-white px-5 py-2 rounded text-sm font-bold transition border border-gray-500">释放选择</button>
+            </div>
+        </div>
+
+        <!-- 游戏结束弹窗 -->
+        <div id="game-over"
+            class="hidden absolute inset-0 bg-gray-900/90 flex flex-col items-center justify-center rounded z-50">
+            <div class="text-red-500 mb-2">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-20 w-20" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                        d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+            </div>
+            <h2 class="text-4xl font-black text-white mb-2">碰撞事故 / COLLISION</h2>
+            <p class="text-gray-400 mb-6 font-mono">违反最低安全间隔距离</p>
+            <div id="final-score" class="text-2xl text-cyan-400 mb-8 font-mono">最终得分: 0</div>
+            <button onclick="resetGame()"
+                class="bg-white text-gray-900 hover:bg-cyan-400 px-10 py-3 rounded font-bold text-xl transition-all">重启系统</button>
+        </div>
+    </div>
+
+    <!-- 底部状态栏 -->
+    <div class="mt-6 flex gap-4 w-full max-w-5xl text-[10px] uppercase font-bold text-gray-500">
+        <div class="flex-1 bg-gray-800/30 p-2 border-l-2 border-cyan-500">
+            区域: ZBAA_CTR | 范围: 80海里 | 交通流: 正常
+        </div>
+        <div class="flex-1 bg-gray-800/30 p-2 border-l-2 border-gray-500">
+            安全警报: 自动冲突回避已激活 (最小间隔 1000ft / 40px)
+        </div>
+    </div>
+
+    <script>
+        // DOM 元素引用
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const controlsEl = document.getElementById('controls');
+        const gameOverEl = document.getElementById('game-over');
+        const finalScoreEl = document.getElementById('final-score');
+        const callsignEl = document.getElementById('selected-callsign');
+        const headingRange = document.getElementById('heading-range');
+        const headingVal = document.getElementById('heading-val');
+        const altValEl = document.getElementById('alt-val');
+
+        // 游戏状态变量
+        let score = 0;
+        let planes = [];
+        let selectedPlane = null;
+        let gameActive = true;
+        let frameCount = 0;
+        let spawnRate = 200; // 飞机生成的帧间隔
+        let globalPlaneCounter = 0; // 全局计数器用于生成唯一 ID
+
+        // 常量定义
+        const AIRPORT = { x: 400, y: 300, runwayLength: 60 };
+        const SAFE_DISTANCE = 40; // 最小安全距离 (像素)
+        const LANDING_DIST = 35; // 判定降落的触发距离
+
+        /**
+         * 飞机类：处理逻辑更新与渲染
+         */
+        class Plane {
+            constructor() {
+                // 1. 生成唯一 ID
+                this.id = `PLANE-${Date.now()}-${++globalPlaneCounter}`;
+                // 2. 随机生成民航呼号
+                const prefixes = ["CCA", "CHH", "CES", "CSN", "CSC"];
+                this.callsign = prefixes[Math.floor(Math.random() * prefixes.length)] + Math.floor(100 + Math.random() * 899);
+
+                // 3. 随机从四个边界之一进入空域
+                const side = Math.floor(Math.random() * 4);
+                if (side === 0) { this.x = Math.random() * canvas.width; this.y = -20; this.heading = 180; } // 顶
+                else if (side === 1) { this.x = canvas.width + 20; this.y = Math.random() * canvas.height; this.heading = 270; } // 右
+                else if (side === 2) { this.x = Math.random() * canvas.width; this.y = canvas.height + 20; this.heading = 0; } // 底
+                else { this.x = -20; this.y = Math.random() * canvas.height; this.heading = 90; } // 左
+
+                this.targetHeading = this.heading;
+                this.altitude = 4000 + Math.floor(Math.random() * 6) * 1000;
+                this.targetAltitude = this.altitude;
+                this.speed = 0.2 + Math.random() * 0.4;
+                this.history = []; // 存储历史坐标用于绘制航迹
+                this.isLanding = false;
+            }
+
+            /**
+             * 每一帧更新位置、航向与高度
+             */
+            update() {
+                // 平滑转向计算
+                let diff = this.targetHeading - this.heading;
+                if (diff > 180) diff -= 360;
+                if (diff < -180) diff += 360;
+                if (Math.abs(diff) > 1) this.heading += Math.sign(diff) * 1.2;
+                else this.heading = this.targetHeading;
+
+                // 平滑高度变化 (每帧上升或下降 8 英尺)
+                if (this.altitude < this.targetAltitude) this.altitude += 8;
+                if (this.altitude > this.targetAltitude) this.altitude -= 8;
+
+                // 基于当前航向计算位移 (Canvas 坐标系中 0度是向上)
+                const rad = (this.heading - 90) * Math.PI / 180;
+                this.x += Math.cos(rad) * this.speed;
+                this.y += Math.sin(rad) * this.speed;
+
+                // 每 15 帧记录一次位置点
+                if (frameCount % 15 === 0) {
+                    this.history.unshift({ x: this.x, y: this.y });
+                    if (this.history.length > 8) this.history.pop();
+                }
+
+                // 降落逻辑判定
+                const distToAirport = Math.hypot(this.x - AIRPORT.x, this.y - AIRPORT.y);
+                if (distToAirport < LANDING_DIST && this.altitude < 2500) {
+                    // 必须大致对准跑道航向 (90度或270度)
+                    const isAligned = Math.abs(this.heading - 90) < 12 || Math.abs(this.heading - 270) < 12;
+                    if (isAligned) this.isLanding = true;
+                }
+
+                // 移除判定：出界或已成功降落
+                if (this.x < -150 || this.x > canvas.width + 150 || this.y < -150 || this.y > canvas.height + 150) return false;
+                if (this.isLanding) { addScore(500); return false; }
+                return true;
+            }
+
+            /**
+             * 渲染飞机模型及标签
+             */
+            draw() {
+                const isSelected = selectedPlane === this;
+                const accentColor = isSelected ? '#22d3ee' : '#94a3b8';
+
+                // 1. 绘制历史航迹
+                ctx.beginPath();
+                ctx.strokeStyle = isSelected ? 'rgba(34, 211, 238, 0.3)' : 'rgba(148, 163, 184, 0.15)';
+                ctx.lineWidth = 1.5;
+                this.history.forEach((pos, i) => {
+                    if (i === 0) ctx.moveTo(pos.x, pos.y);
+                    else ctx.lineTo(pos.x, pos.y);
+                });
+                ctx.stroke();
+
+                // 2. 绘制飞机图标 (三角形)
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate((this.heading - 90) * Math.PI / 180);
+                ctx.beginPath();
+                ctx.moveTo(12, 0);
+                ctx.lineTo(-6, -6);
+                ctx.lineTo(-6, 6);
+                ctx.closePath();
+                ctx.fillStyle = accentColor;
+                if (isSelected) {
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = '#22d3ee';
+                }
+                ctx.fill();
+                ctx.restore();
+
+                // 3. 绘制雷达数据标签 (呼号、高度层、地速)
+                ctx.font = '500 11px ui-monospace, monospace';
+                ctx.fillStyle = accentColor;
+                ctx.fillText(this.callsign, this.x + 15, this.y - 6);
+                ctx.fillStyle = isSelected ? '#fff' : '#64748b';
+                ctx.fillText(`${Math.round(this.altitude / 100)} ${Math.round(this.speed * 120)}`, this.x + 15, this.y + 8);
+
+                // 4. 绘制航向向量预判线
+                ctx.beginPath();
+                const rad = (this.heading - 90) * Math.PI / 180;
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x + Math.cos(rad) * 40, this.y + Math.sin(rad) * 40);
+                ctx.strokeStyle = isSelected ? '#22d3ee' : '#334155';
+                ctx.setLineDash([3, 3]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+
+        /**
+         * 生成新飞机并逐渐缩短生成间隔 (增加难度)
+         */
+        function spawnPlane() {
+            planes.push(new Plane());
+            if (spawnRate > 80) spawnRate -= 1;
+        }
+
+        /**
+         * 绘制中央机场及 ILS 引导区
+         */
+        function drawAirport() {
+            // 绘制跑道
+            ctx.strokeStyle = '#4b5563';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(AIRPORT.x - AIRPORT.runwayLength, AIRPORT.y);
+            ctx.lineTo(AIRPORT.x + AIRPORT.runwayLength, AIRPORT.y);
+            ctx.stroke();
+
+            // 绘制标识文字
+            ctx.font = 'bold 10px Inter, sans-serif';
+            ctx.fillStyle = '#6b7280';
+            ctx.textAlign = 'center';
+            ctx.fillText("首都国际机场 ZBAA RWY 09/27", AIRPORT.x, AIRPORT.y + 24);
+
+            // 绘制 ILS 进近扇区 (浅色阴影区)
+            ctx.fillStyle = 'rgba(6, 182, 212, 0.04)';
+            ctx.beginPath();
+            ctx.moveTo(AIRPORT.x, AIRPORT.y);
+            ctx.lineTo(AIRPORT.x - 180, AIRPORT.y - 25);
+            ctx.lineTo(AIRPORT.x - 180, AIRPORT.y + 25);
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(AIRPORT.x, AIRPORT.y);
+            ctx.lineTo(AIRPORT.x + 180, AIRPORT.y - 25);
+            ctx.lineTo(AIRPORT.x + 180, AIRPORT.y + 25);
+            ctx.fill();
+        }
+
+        /**
+         * 碰撞检测逻辑：
+         * 判定两架飞机是否在同一高度层且距离过近
+         */
+        function checkCollisions() {
+            for (let i = 0; i < planes.length; i++) {
+                for (let j = i + 1; j < planes.length; j++) {
+                    const p1 = planes[i];
+                    const p2 = planes[j];
+                    const dist = Math.hypot(p1.x - p2.x, p1.y - p2.y);
+
+                    // 游戏结束条件：距离过近且高度差小于 1000 英尺
+                    if (dist < SAFE_DISTANCE && Math.abs(p1.altitude - p2.altitude) < 1000) {
+                        endGame();
+                        return;
+                    }
+
+                    // 危险接近警报线
+                    if (dist < SAFE_DISTANCE * 2.5 && Math.abs(p1.altitude - p2.altitude) < 1000) {
+                        ctx.beginPath();
+                        ctx.strokeStyle = '#ef4444';
+                        ctx.lineWidth = 1;
+                        ctx.setLineDash([2, 4]);
+                        ctx.moveTo(p1.x, p1.y);
+                        ctx.lineTo(p2.x, p2.y);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                    }
+                }
+            }
+        }
+
+        /**
+         * 主游戏循环
+         */
+        function update() {
+            if (!gameActive) return;
+
+            frameCount++;
+            if (frameCount % spawnRate === 0) spawnPlane();
+
+            // 清空画布并绘制场景
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawAirport();
+
+            // 更新并渲染所有飞机
+            planes = planes.filter(p => p.update());
+            planes.forEach(p => p.draw());
+
+            checkCollisions();
+            requestAnimationFrame(update);
+        }
+
+        /**
+         * 增加分数
+         */
+        function addScore(pts) {
+            score += pts;
+            scoreEl.innerText = score.toString().padStart(4, '0');
+        }
+
+        /**
+         * 游戏结束
+         */
+        function endGame() {
+            gameActive = false;
+            gameOverEl.classList.remove('hidden');
+            finalScoreEl.innerText = "最终得分: " + score;
+            controlsEl.classList.add('hidden');
+        }
+
+        /**
+         * 重置游戏状态
+         */
+        function resetGame() {
+            score = 0;
+            planes = [];
+            selectedPlane = null;
+            gameActive = true;
+            frameCount = 0;
+            spawnRate = 200;
+            globalPlaneCounter = 0;
+            scoreEl.innerText = "0000";
+            gameOverEl.classList.add('hidden');
+            update();
+        }
+
+        // --- 用户交互逻辑 ---
+
+        // 画布点击事件：选择飞机
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            const mouseY = e.clientY - rect.top;
+            let found = false;
+            planes.forEach(p => {
+                // 点击判定半径为 30 像素
+                if (Math.hypot(p.x - mouseX, p.y - mouseY) < 30) {
+                    selectedPlane = p;
+                    updateUI();
+                    found = true;
+                }
+            });
+            if (!found) deselect();
+        });
+
+        // 更新下方控制面板的数据
+        function updateUI() {
+            if (!selectedPlane) { controlsEl.classList.add('hidden'); return; }
+            controlsEl.classList.remove('hidden');
+            callsignEl.innerText = selectedPlane.callsign;
+            headingRange.value = selectedPlane.targetHeading;
+            headingVal.innerText = Math.round(selectedPlane.targetHeading).toString().padStart(3, '0') + "°";
+            altValEl.innerText = selectedPlane.targetAltitude;
+        }
+
+        // 监听航向滑块变化
+        headingRange.addEventListener('input', (e) => {
+            if (selectedPlane) {
+                selectedPlane.targetHeading = parseInt(e.target.value);
+                headingVal.innerText = selectedPlane.targetHeading.toString().padStart(3, '0') + "°";
+            }
+        });
+
+        // 改变目标高度
+        function changeAlt(delta) {
+            if (selectedPlane) {
+                selectedPlane.targetAltitude = Math.max(1000, Math.min(12000, selectedPlane.targetAltitude + delta));
+                altValEl.innerText = selectedPlane.targetAltitude;
+            }
+        }
+
+        // ILS 引导：自动对准机场并下降高度
+        function setDirect() {
+            if (selectedPlane) {
+                const angle = Math.atan2(AIRPORT.y - selectedPlane.y, AIRPORT.x - selectedPlane.x);
+                let deg = (angle * 180 / Math.PI) + 90;
+                if (deg < 0) deg += 360;
+                selectedPlane.targetHeading = Math.round(deg);
+                selectedPlane.targetAltitude = 2000;
+                updateUI();
+            }
+        }
+
+        // 取消选择飞机
+        function deselect() {
+            selectedPlane = null;
+            controlsEl.classList.add('hidden');
+        }
+
+        // 启动游戏
+        window.onload = () => {
+            spawnPlane();
+            update();
+        };
+    </script>
+</body>
+
+</html>
